@@ -9,8 +9,8 @@
 
 namespace OpenLQM::Detail {
 
-/// Extract horizontal pixel density in dots per meter from raw image bytes.
+/// Extract horizontal pixel density in dots per inch from raw image bytes.
 /// Returns 0 when the format is unrecognized or no reliable density metadata exists.
-unsigned int ReadDotsPerMeterX(const unsigned char* data, std::size_t size);
+unsigned int ReadDotsPerInchX(const unsigned char* data, std::size_t size);
 
 } // namespace OpenLQM::Detail

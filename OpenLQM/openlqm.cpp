@@ -25,11 +25,10 @@
 #include <openlqm/openlqm.hpp>
 #include <openlqm/openlqm_minutia.hpp>
 #include <openlqm/openlqm_clarity.hpp>
+#include <openlqm/openlqm_image_resolution.hpp>
 
 #include <opencv2/opencv.hpp>
 #include <opencv2/core/utils/logger.hpp>
-
-#include "image_resolution.hpp"
 
 #include <stack>
 #include <tuple>
@@ -258,12 +257,11 @@ void OPENLQM_API_IMPL OpenLQM::Fingerprint::LoadFromFilePath(const std::string& 
 	}
 	fclose(pFile);
 
-	const unsigned int dpmX = OpenLQM::Detail::ReadDotsPerMeterX(fileBytes.data(), fileBytes.size());
-	const float INCHES_PER_METER = 39.3701f;
-	float ppiF = OpenLQM::Core::ClampResolution(static_cast<float>(dpmX) / INCHES_PER_METER);
-	int ppi = std::lrint(ppiF);
+	unsigned int ppi = OpenLQM::Detail::ReadDotsPerInchX(fileBytes.data(), fileBytes.size());
+	float ppiF = OpenLQM::Core::ClampResolution(static_cast<float>(ppi));
+	ppi = std::lrint(ppiF);
 	if (resolutionOverride != OpenLQM::PixelDensity::ppiInvalid) {
-		ppi = static_cast<int>(static_cast<unsigned int>(resolutionOverride));
+		ppi = static_cast<unsigned int>(resolutionOverride);
 	}
 
 	cv::Mat inputMat = cv::imdecode(fileBytes, cv::IMREAD_GRAYSCALE);

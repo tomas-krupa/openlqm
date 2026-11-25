@@ -66,6 +66,7 @@ list(APPEND olqm_lib_source
 	minutia.cpp
 	img_util.cpp
 	clarity.cpp
+	image_resolution.cpp
 )
 # Add source to this project's shared library
 add_library(olqm SHARED ${olqm_lib_source})
@@ -116,7 +117,10 @@ endif()
 target_compile_definitions(olqm PRIVATE OPENLQM_EXPORTS)
 
 # Link opencv to the OpenLQM libary
-target_link_libraries(olqm PRIVATE ${OpenCV_LIBS} freeimage::FreeImage)
+target_link_libraries(olqm PRIVATE ${OpenCV_LIBS})
+
+# Link image reading libraries to the OpenLQM libary
+target_link_libraries(olqm PRIVATE JPEG::JPEG PNG::PNG TIFF::TIFF)
 
 # Add source to this project's executable.
 add_executable(OpenLQM main.cpp)

@@ -6,7 +6,7 @@
  * the same families of codecs OpenCV uses for imdecode, without linking FreeImage.
  */
 
-#include "image_resolution.hpp"
+#include <openlqm/openlqm_image_resolution.hpp>
 
 #include <csetjmp>
 
@@ -30,26 +30,26 @@ namespace {
 
 constexpr float kInchesPerMeter = 39.37007874015748F;
 
-unsigned int DpiToDotsPerMeter(double dpi) {
-	if (!(dpi > 0.0) || std::isnan(dpi) || std::isinf(dpi)) {
+unsigned int DpmToDotsPerInch(double dpm) {
+	if (!(dpm > 0.0) || std::isnan(dpm) || std::isinf(dpm)) {
 		return 0U;
 	}
-	const double dpm = dpi * static_cast<double>(kInchesPerMeter);
-	if (dpm <= 0.0 || dpm > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
+	const double dpi = dpm / static_cast<double>(kInchesPerMeter);
+	if (dpi <= 0.0 || dpi > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
 		return 0U;
 	}
-	return static_cast<unsigned int>(std::lround(dpm));
+	return static_cast<unsigned int>(std::lround(dpi));
 }
 
-unsigned int DpcmToDotsPerMeter(double dpcm) {
+unsigned int DpcmToDotsPerInch(double dpcm) {
 	if (!(dpcm > 0.0) || std::isnan(dpcm) || std::isinf(dpcm)) {
 		return 0U;
 	}
-	const double dpm = dpcm * 100.0;
-	if (dpm <= 0.0 || dpm > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
+	const double dpi = (dpcm * 100.0) / static_cast<double>(kInchesPerMeter);
+	if (dpi <= 0.0 || dpi > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
 		return 0U;
 	}
-	return static_cast<unsigned int>(std::lround(dpm));
+	return static_cast<unsigned int>(std::lround(dpi));
 }
 
 bool IsJp2Signature(const unsigned char* d, std::size_t n) {
@@ -89,7 +89,7 @@ std::uint32_t ReadLe32(const unsigned char* p) {
 
 // JP2 capture resolution box ('resc'): ISO/IEC 15444-1 Annex I.7.3.6.1
 // Values follow NIST libbiomeval parse_res (PPCM horizontal → dots/m).
-unsigned int ReadJp2DotsPerMeterX(const unsigned char* data, std::size_t size) {
+unsigned int ReadJp2DotsPerInchX(const unsigned char* data, std::size_t size) {
 	static const unsigned char tag[4] = {'r', 'e', 's', 'c'};
 	for (std::size_t i = 0; i + 4 + 10 <= size; ++i) {
 		if (std::memcmp(data + i, tag, 4) != 0) {
@@ -102,9 +102,9 @@ unsigned int ReadJp2DotsPerMeterX(const unsigned char* data, std::size_t size) {
 		if (hrD == 0) {
 			return 0U;
 		}
-		const double hrPpcm =
-			(static_cast<double>(hrN) / static_cast<double>(hrD)) * std::pow(10.0, static_cast<double>(hrE)) / 100.0;
-		return DpcmToDotsPerMeter(hrPpcm);
+		const double hrPpm =
+			(static_cast<double>(hrN) / static_cast<double>(hrD)) * std::pow(10.0, static_cast<double>(hrE));
+		return DpmToDotsPerInch(hrPpm);
 	}
 	return 0U;
 }
@@ -124,7 +124,7 @@ void JpegErrorExit(j_common_ptr cinfo) {
 #pragma warning(push)
 #pragma warning(disable: 4611)  // all locals are trivially destructible; longjmp is safe
 #endif
-unsigned int ReadJpegDotsPerMeterX(const unsigned char* data, std::size_t size) {
+unsigned int ReadJpegDotsPerInchX(const unsigned char* data, std::size_t size) {
 	if (size > static_cast<std::size_t>(std::numeric_limits<unsigned long>::max())) {
 		return 0U;
 	}
@@ -144,9 +144,9 @@ unsigned int ReadJpegDotsPerMeterX(const unsigned char* data, std::size_t size) 
 	}
 	unsigned int out = 0U;
 	if (cinfo.density_unit == 1 && cinfo.X_density > 0) {
-		out = DpiToDotsPerMeter(static_cast<double>(cinfo.X_density));
+		out = static_cast<unsigned int>(cinfo.X_density);
 	} else if (cinfo.density_unit == 2 && cinfo.X_density > 0) {
-		out = DpcmToDotsPerMeter(static_cast<double>(cinfo.X_density));
+		out = DpcmToDotsPerInch(static_cast<double>(cinfo.X_density));
 	}
 	jpeg_destroy_decompress(&cinfo);
 	return out;
@@ -180,7 +180,7 @@ void PngReadCallback(png_structp png, png_bytep out, png_size_t length) {
 #pragma warning(push)
 #pragma warning(disable: 4611)
 #endif
-unsigned int ReadPngDotsPerMeterX(const unsigned char* data, std::size_t size) {
+unsigned int ReadPngDotsPerInchX(const unsigned char* data, std::size_t size) {
 	if (size < 8) {
 		return 0U;
 	}
@@ -210,7 +210,7 @@ unsigned int ReadPngDotsPerMeterX(const unsigned char* data, std::size_t size) {
 	if (unit != PNG_RESOLUTION_METER || x_pixels_per_meter == 0) {
 		return 0U;
 	}
-	return static_cast<unsigned int>(x_pixels_per_meter);
+	return DpmToDotsPerInch(static_cast<double>(x_pixels_per_meter));
 }
 #ifdef _MSC_VER
 #pragma warning(pop)
@@ -276,7 +276,7 @@ static int TiffMap(thandle_t, void**, toff_t*) {
 static void TiffUnmap(thandle_t, void*, toff_t) {
 }
 
-unsigned int ReadTiffDotsPerMeterX(const unsigned char* data, std::size_t size) {
+unsigned int ReadTiffDotsPerInchX(const unsigned char* data, std::size_t size) {
 	TiffMemState st{data, size, 0};
 	TIFF* tif = TIFFClientOpen(
 		"memory",
@@ -301,15 +301,15 @@ unsigned int ReadTiffDotsPerMeterX(const unsigned char* data, std::size_t size) 
 		return 0U;
 	}
 	if (resunit == RESUNIT_INCH) {
-		return DpiToDotsPerMeter(static_cast<double>(xres));
+		return std::lround(xres);
 	}
 	if (resunit == RESUNIT_CENTIMETER) {
-		return DpcmToDotsPerMeter(static_cast<double>(xres));
+		return DpcmToDotsPerInch(static_cast<double>(xres));
 	}
 	return 0U;
 }
 
-unsigned int ReadBmpDotsPerMeterX(const unsigned char* data, std::size_t size) {
+unsigned int ReadBmpDotsPerInchX(const unsigned char* data, std::size_t size) {
 	// BITMAPFILEHEADER (14) + DIB header; biXPelsPerMeter only valid for BITMAPINFOHEADER+ (biSize >= 40).
 	if (size < 54) {
 		return 0U;
@@ -322,31 +322,31 @@ unsigned int ReadBmpDotsPerMeterX(const unsigned char* data, std::size_t size) {
 	if (ppm <= 0) {
 		return 0U;
 	}
-	return static_cast<unsigned int>(ppm);
+	return DpmToDotsPerInch(static_cast<double>(ppm));
 }
 
 } // namespace
 
 namespace OpenLQM::Detail {
 
-unsigned int ReadDotsPerMeterX(const unsigned char* data, std::size_t size) {
+unsigned int ReadDotsPerInchX(const unsigned char* data, std::size_t size) {
 	if (!data || size < 12) {
 		return 0U;
 	}
 	if (IsJp2Signature(data, size)) {
-		return ReadJp2DotsPerMeterX(data, size);
+		return ReadJp2DotsPerInchX(data, size);
 	}
 	if (IsJpegSignature(data, size)) {
-		return ReadJpegDotsPerMeterX(data, size);
+		return ReadJpegDotsPerInchX(data, size);
 	}
 	if (IsPngSignature(data, size)) {
-		return ReadPngDotsPerMeterX(data, size);
+		return ReadPngDotsPerInchX(data, size);
 	}
 	if (IsTiffSignature(data, size)) {
-		return ReadTiffDotsPerMeterX(data, size);
+		return ReadTiffDotsPerInchX(data, size);
 	}
 	if (IsBmpSignature(data, size)) {
-		return ReadBmpDotsPerMeterX(data, size);
+		return ReadBmpDotsPerInchX(data, size);
 	}
 	return 0U;
 }
